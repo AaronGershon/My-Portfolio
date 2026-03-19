@@ -39,23 +39,10 @@ export default function SetupGuide({ onRefreshComplete }: Props) {
             </Step>
 
             <Step number={2}>
-              Copy <code className="bg-black/30 px-1 rounded">.env.local.example</code> to{' '}
-              <code className="bg-black/30 px-1 rounded">.env.local</code> and paste your key:
-              <pre className="bg-black/40 border border-lol-border rounded-lg p-3 mt-2 text-xs text-lol-gold-light overflow-x-auto">
-                {`RIOT_API_KEY=RGAPI-your-key-here`}
-              </pre>
-            </Step>
-
-            <Step number={3}>
-              Restart the dev server, then click{' '}
-              <strong className="text-lol-gold">Sync Data</strong> below. The initial
-              fetch pulls all your games since January 2026 — this may take a few minutes.
+              Paste your API key below:
+              <ApiKeyInput onRefreshComplete={onRefreshComplete} />
             </Step>
           </div>
-        </div>
-
-        <div className="pt-2">
-          <SyncButton onRefreshComplete={onRefreshComplete} />
         </div>
       </div>
     </div>
@@ -73,18 +60,23 @@ function Step({ number, children }: { number: number; children: React.ReactNode 
   );
 }
 
-function SyncButton({ onRefreshComplete }: { onRefreshComplete: () => void }) {
+function ApiKeyInput({ onRefreshComplete }: { onRefreshComplete: () => void }) {
+  const [apiKey, setApiKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleRefresh() {
+  async function handleSync() {
     setLoading(true);
     setStatus('Connecting to Riot API…');
     setError(null);
 
     try {
-      const res = await fetch('/api/refresh', { method: 'POST' });
+      const res = await fetch('/api/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: apiKey.trim() || undefined }),
+      });
       const json = await res.json();
 
       if (!res.ok) {
@@ -101,13 +93,20 @@ function SyncButton({ onRefreshComplete }: { onRefreshComplete: () => void }) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="mt-2 space-y-2">
+      <input
+        type="text"
+        value={apiKey}
+        onChange={(e) => setApiKey(e.target.value)}
+        placeholder="RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+        className="w-full bg-black/40 border border-lol-border rounded-lg px-3 py-2 text-xs text-lol-gold-light placeholder-lol-muted/50 focus:outline-none focus:border-lol-gold"
+      />
       <button
-        onClick={handleRefresh}
+        onClick={handleSync}
         disabled={loading}
-        className="w-full py-3 bg-lol-gold hover:bg-lol-gold/80 text-lol-bg font-bold rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full py-2.5 bg-lol-gold hover:bg-lol-gold/80 text-lol-bg font-bold rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
       >
-        {loading ? 'Syncing data…' : 'Sync Data Now'}
+        {loading ? 'Syncing data…' : 'Sync Data'}
       </button>
       {status && !error && (
         <p className="text-center text-lol-muted text-xs">{status}</p>

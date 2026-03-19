@@ -14,8 +14,11 @@ import type { CachedData } from '@/types';
 export const runtime = 'nodejs';
 export const maxDuration = 300; // 5 min timeout for large initial fetches
 
-export async function POST() {
-  if (!process.env.RIOT_API_KEY) {
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
+  const apiKey: string | undefined = body.apiKey || process.env.RIOT_API_KEY;
+
+  if (!apiKey) {
     return NextResponse.json(
       { error: 'RIOT_API_KEY is not configured. See .env.local.example for setup instructions.' },
       { status: 503 }
@@ -26,7 +29,7 @@ export async function POST() {
     const summonerName = process.env.SUMMONER_NAME ?? 'R0BIN SPARKLES';
 
     // 1. Fetch summoner info
-    const summoner = await getSummonerByName(summonerName);
+    const summoner = await getSummonerByName(summonerName, apiKey);
     if (!summoner) {
       return NextResponse.json(
         { error: `Summoner "${summonerName}" not found on EUNE.` },
@@ -35,7 +38,7 @@ export async function POST() {
     }
 
     // 2. Fetch league entries (rank/LP)
-    const leagueEntries = await getLeagueEntries(summoner.id);
+    const leagueEntries = await getLeagueEntries(summoner.id, apiKey);
 
     // 3. Determine start time for new match fetching
     const existingCache = readCache();
@@ -45,13 +48,13 @@ export async function POST() {
     const fetchFrom = existingCache ? startTimeSec : SEASON_START_TIMESTAMP;
 
     // 4. Fetch new match IDs
-    const newMatchIds = await getAllMatchIds(summoner.puuid, fetchFrom);
+    const newMatchIds = await getAllMatchIds(summoner.puuid, fetchFrom, undefined, apiKey);
 
     let newProcessed: ReturnType<typeof processMatches> = [];
 
     if (newMatchIds.length > 0) {
       // 5. Fetch full match data
-      const rawMatches = await getMatches(newMatchIds);
+      const rawMatches = await getMatches(newMatchIds, undefined, apiKey);
 
       // 6. Process into our format
       newProcessed = processMatches(rawMatches, summoner.puuid);

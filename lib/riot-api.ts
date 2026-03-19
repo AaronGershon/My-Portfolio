@@ -10,26 +10,23 @@ const REGIONAL_URL = 'https://europe.api.riotgames.com';
 // January 1, 2026 00:00:00 UTC in seconds (match v5 uses seconds for start param)
 export const SEASON_START_TIMESTAMP = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
 
-function assertApiKey(): void {
-  if (!API_KEY) {
-    throw new Error(
-      'RIOT_API_KEY is not set. Copy .env.local.example to .env.local and add your key.'
-    );
-  }
-}
-
 /** Sleep helper for rate-limit compliance */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Generic fetch wrapper with retries */
-async function riotFetch<T>(url: string, retries = 3): Promise<T> {
-  assertApiKey();
+async function riotFetch<T>(url: string, apiKey?: string, retries = 3): Promise<T> {
+  const key = apiKey ?? API_KEY;
+  if (!key) {
+    throw new Error(
+      'RIOT_API_KEY is not set. Copy .env.local.example to .env.local and add your key.'
+    );
+  }
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     const res = await fetch(url, {
-      headers: { 'X-Riot-Token': API_KEY! },
+      headers: { 'X-Riot-Token': key },
       next: { revalidate: 0 },
     });
 
@@ -57,18 +54,20 @@ async function riotFetch<T>(url: string, retries = 3): Promise<T> {
 
 // ─── Summoner ─────────────────────────────────────────────────────────────────
 
-export async function getSummonerByName(name: string): Promise<SummonerData> {
+export async function getSummonerByName(name: string, apiKey?: string): Promise<SummonerData> {
   const encoded = encodeURIComponent(name);
   return riotFetch<SummonerData>(
-    `${PLATFORM_URL}/lol/summoner/v4/summoners/by-name/${encoded}`
+    `${PLATFORM_URL}/lol/summoner/v4/summoners/by-name/${encoded}`,
+    apiKey
   );
 }
 
 // ─── League ───────────────────────────────────────────────────────────────────
 
-export async function getLeagueEntries(summonerId: string): Promise<LeagueEntry[]> {
+export async function getLeagueEntries(summonerId: string, apiKey?: string): Promise<LeagueEntry[]> {
   return riotFetch<LeagueEntry[]>(
-    `${PLATFORM_URL}/lol/league/v4/entries/by-summoner/${summonerId}`
+    `${PLATFORM_URL}/lol/league/v4/entries/by-summoner/${summonerId}`,
+    apiKey
   );
 }
 
@@ -81,7 +80,8 @@ export async function getLeagueEntries(summonerId: string): Promise<LeagueEntry[
 export async function getAllMatchIds(
   puuid: string,
   startTime: number = SEASON_START_TIMESTAMP,
-  queueId?: number
+  queueId?: number,
+  apiKey?: string
 ): Promise<string[]> {
   const allIds: string[] = [];
   let startIndex = 0;
@@ -98,7 +98,8 @@ export async function getAllMatchIds(
     }
 
     const ids = await riotFetch<string[]>(
-      `${REGIONAL_URL}/lol/match/v5/matches/by-puuid/${puuid}/ids?${params}`
+      `${REGIONAL_URL}/lol/match/v5/matches/by-puuid/${puuid}/ids?${params}`,
+      apiKey
     );
 
     if (!ids || ids.length === 0) break;
@@ -117,9 +118,10 @@ export async function getAllMatchIds(
 /**
  * Fetch a single match by ID.
  */
-export async function getMatch(matchId: string): Promise<RiotMatch | null> {
+export async function getMatch(matchId: string, apiKey?: string): Promise<RiotMatch | null> {
   return riotFetch<RiotMatch>(
-    `${REGIONAL_URL}/lol/match/v5/matches/${matchId}`
+    `${REGIONAL_URL}/lol/match/v5/matches/${matchId}`,
+    apiKey
   );
 }
 
@@ -129,12 +131,13 @@ export async function getMatch(matchId: string): Promise<RiotMatch | null> {
  */
 export async function getMatches(
   matchIds: string[],
-  onProgress?: (fetched: number, total: number) => void
+  onProgress?: (fetched: number, total: number) => void,
+  apiKey?: string
 ): Promise<RiotMatch[]> {
   const results: RiotMatch[] = [];
 
   for (let i = 0; i < matchIds.length; i++) {
-    const match = await getMatch(matchIds[i]);
+    const match = await getMatch(matchIds[i], apiKey);
     if (match) results.push(match);
     onProgress?.(i + 1, matchIds.length);
 
